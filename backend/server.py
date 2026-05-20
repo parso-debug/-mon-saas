@@ -466,7 +466,7 @@ async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any
             model_name="claude-sonnet-4-5-20250929",
         )
 
-        msg = UserMessage(text=build_content_prompt(payload)) # type: ignore
+        msg = UserMessage(build_content_prompt(payload)) # type: ignore
         text_response = await chat.send_message(msg)
         # Strip potential markdown fences
         text_response = text_response.strip()
@@ -533,7 +533,7 @@ async def generate_hero_image(payload: GenerateSiteIn, owner_id: str = "anon") -
             f"Style éditorial, couleurs chaudes et naturelles, pas de texte ni logo dans l'image. "
             f"Photo réaliste haute qualité, profondeur de champ, magazine de design."
         )
-        msg = UserMessage(text=prompt)
+        msg = UserMessage(prompt)
         text, images = await chat.send_message_multimodal_response(msg)
         if images and len(images) > 0:
             img = images[0]
@@ -581,7 +581,7 @@ async def generate_logo_image(business_name: str, business_type: str, style: str
             f"Vectoriel-style, lignes propres, pas de photo, pas de dégradés complexes, parfait pour impression. "
             f"Aucun texte autre que '{business_name}' éventuellement, typographie sobre."
         )
-        msg = UserMessage(text=prompt)
+        msg = UserMessage(prompt)
         text, images = await chat.send_message_multimodal_response(msg)
         if images and len(images) > 0:
             img = images[0]
