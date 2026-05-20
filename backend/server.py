@@ -462,7 +462,9 @@ async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any
             api_key=EMERGENT_LLM_KEY,
             session_id=f"gen-{uuid.uuid4()}",
             system_message=SYSTEM_PROMPT,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            model_vendor="anthropic",
+            model_name="claude-sonnet-4-5-20250929",
+        )
 
         msg = UserMessage(text=build_content_prompt(payload)) # type: ignore
         text_response = await chat.send_message(msg)
@@ -519,7 +521,10 @@ async def generate_hero_image(payload: GenerateSiteIn, owner_id: str = "anon") -
             api_key=EMERGENT_LLM_KEY,
             session_id=f"img-{uuid.uuid4()}",
             system_message="You are a professional commercial photographer.",
-        ).with_model("gemini", "gemini-3.1-flash-image-preview").with_params(modalities=["image", "text"])
+            model_vendor="gemini",
+            model_name="gemini-3.1-flash-image-preview",
+            modalities=["image", "text"],
+        )
 
         prompt = (
             f"Photographie professionnelle d'un artisan {payload.business_type.lower()} au travail. "
@@ -556,7 +561,10 @@ async def generate_logo_image(business_name: str, business_type: str, style: str
             api_key=EMERGENT_LLM_KEY,
             session_id=f"logo-{uuid.uuid4()}",
             system_message="You are a professional logo designer.",
-        ).with_model("gemini", "gemini-3.1-flash-image-preview").with_params(modalities=["image", "text"])
+            model_vendor="gemini",
+            model_name="gemini-3.1-flash-image-preview",
+            modalities=["image", "text"],
+        )
 
         style_hints = {
             "moderne": "minimaliste, géométrique, lignes nettes, monogramme typographique",
