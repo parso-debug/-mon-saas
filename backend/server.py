@@ -411,12 +411,17 @@ async def unique_slug(base: str) -> str:
 # ---------- AI Generation ----------
 SYSTEM_PROMPT = """Tu es un expert en copywriting et SEO local pour des sites internet d'artisans et PME en France.
 Tu écris en français professionnel, chaleureux, orienté conversion. Tu intègres naturellement la ville pour le SEO local.
-Tu réponds STRICTEMENT en JSON valide, sans markdown, sans ```json, sans aucun texte avant ou après le JSON."""
+
+CRITICAL INSTRUCTION — YOU MUST FOLLOW THIS EXACTLY:
+You MUST respond with ONLY valid JSON. No markdown, no ```json fences, no explanation, no acknowledgement, no 'ok', no 'sure', no introductory text, no trailing text — JUST the raw JSON object.
+Your entire response must start with '{' and end with '}'. Any response that is not a valid JSON object is a failure."""
 
 
 def build_content_prompt(payload: GenerateSiteIn) -> str:
     services_str = ", ".join(payload.services)
-    return f"""Génère le contenu complet d'un site internet pour cette entreprise artisanale française.
+    return f"""YOU MUST RESPOND WITH ONLY VALID JSON — NO 'ok', NO EXPLANATION, NO MARKDOWN. START YOUR RESPONSE WITH '{{' AND END WITH '}}'.
+
+Génère le contenu complet d'un site internet pour cette entreprise artisanale française.
 
 ENTREPRISE :
 - Nom : {payload.business_name}
@@ -450,7 +455,9 @@ Réponds avec ce JSON EXACT (clés strictes, pas de texte autour) :
   "seo_keywords": ["mot-clé 1", "mot-clé 2", "mot-clé 3", "mot-clé 4", "mot-clé 5"]
 }}
 
-IMPORTANT : autant de services dans le tableau "services" que dans la liste fournie ({len(payload.services)} services). Utilise des icônes lucide-react valides parmi : shield-check, clock, award, star, heart, hammer, wrench, home, phone, users, check-circle, zap, sparkles."""
+IMPORTANT : autant de services dans le tableau "services" que dans la liste fournie ({len(payload.services)} services). Utilise des icônes lucide-react valides parmi : shield-check, clock, award, star, heart, hammer, wrench, home, phone, users, check-circle, zap, sparkles.
+
+REMINDER: Your response MUST be ONLY the JSON object above — no 'ok', no acknowledgement, no markdown, no extra text of any kind. Start with '{{' and end with '}}'."""
 
 
 async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any]:
