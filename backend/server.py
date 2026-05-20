@@ -30,6 +30,7 @@ import dns.resolver
 import dns.exception
 
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 from app_settings_defaults import DEFAULT_APP_SETTINGS
 
