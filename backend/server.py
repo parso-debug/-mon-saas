@@ -468,20 +468,32 @@ async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any
 
         msg = UserMessage(build_content_prompt(payload)) # type: ignore
         text_response = await chat.send_message(msg)
+        logger.info(f"Claude raw response (first 500 chars): {repr(text_response[:500]) if text_response else '<empty>'}")
+
+        # Guard against empty or whitespace-only responses
+        if not text_response or not text_response.strip():
+            logger.error("Claude returned an empty response; falling back to static content")
+            return _fallback_content(payload)
+
         # Strip potential markdown fences
         text_response = text_response.strip()
         if text_response.startswith("```"):
-            text_response = re.sub(r"^```[a-zA-Z]*\n", "", text_response)
-            text_response = re.sub(r"\n```$", "", text_response)
+            text_response = re.sub(r"^```[a-zA-Z]*\n?", "", text_response)
+            text_response = re.sub(r"\n?```$", "", text_response.strip())
+            text_response = text_response.strip()
+
         # Find first { ... last }
         start = text_response.find("{")
         end = text_response.rfind("}")
-        if start != -1 and end != -1:
-            text_response = text_response[start:end + 1]
+        if start == -1 or end == -1 or end <= start:
+            logger.error(f"Claude response contains no JSON object. Full response: {repr(text_response)}")
+            return _fallback_content(payload)
+
+        text_response = text_response[start:end + 1]
         data = json.loads(text_response)
         return data
     except Exception as e:
-        logger.error(f"Claude generation failed: {e}")
+        logger.error(f"Claude generation failed: {e}. Raw response snippet: {repr(text_response[:300]) if 'text_response' in dir() else '<not captured>'}")
         return _fallback_content(payload)
 
 
