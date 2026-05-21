@@ -1,5 +1,5 @@
-from.groq_provider import GroqProvider
-from.huggingface_provider import HFProvider
+from .groq_provider import GroqProvider
+from .huggingface_provider import HFProvider
 
 class LLMRouter:
     def __init__(self):
