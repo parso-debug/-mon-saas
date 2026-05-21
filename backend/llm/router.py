@@ -6,5 +6,7 @@ class LLMRouter:
         self.groq = GroqProvider()
         self.hf = HFProvider()
     async def generate(self, prompt: str):
-        try: return await self.groq.generate(prompt)
-        except: return await self.hf.generate(prompt)
+        try:
+            return await self.groq.generate(prompt)
+        except Exception:
+            return await self.hf.generate(prompt)
