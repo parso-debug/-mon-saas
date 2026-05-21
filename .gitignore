@@ -92,3 +92,6 @@ frontend/node_modules/.cache/default-development/5.pack
 frontend/node_modules/.cache/default-development/9.pack
 frontend/node_modules/.cache/default-development/15.pack
 frontend/node_modules/.cache/default-development/0.pack
+
+# gstack (global install)
+.amazonq/rules/gstack.md
