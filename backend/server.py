@@ -1,6 +1,6 @@
 """
 ArtisanWeb SaaS - Website-as-a-Service backend
-FastAPI + MongoDB + JWT auth + Claude Sonnet 4.5 (content) + Gemini Nano Banana (images)
+FastAPI + MongoDB + JWT auth + Groq (content) + Hugging Face (images)
 """
 import json
 from services.registrar.namecheap import NamecheapClient
@@ -30,7 +30,8 @@ import dns.resolver
 import dns.exception
 
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+
+from backend.llm.router import LLMRouter
 
 from app_settings_defaults import DEFAULT_APP_SETTINGS
 
@@ -461,25 +462,16 @@ REMINDER: Your response MUST be ONLY the JSON object above — no 'ok', no ackno
 
 
 async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any]:
-    """Use Claude Sonnet 4.5 to generate French SEO-optimized content"""
-    if not EMERGENT_LLM_KEY:
-        return _fallback_content(payload)
+    """Use Groq to generate French SEO-optimized content"""
     try:
-        chat = LlmChat(    # type: ignore
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"gen-{uuid.uuid4()}",
-            system_message=SYSTEM_PROMPT,
-            model_vendor="anthropic",
-            model_name="claude-sonnet-4-5-20250929",
-        )
-
-        msg = UserMessage(build_content_prompt(payload)) # type: ignore
-        text_response = await chat.send_message(msg)
-        logger.info(f"Claude raw response (first 500 chars): {repr(text_response[:500]) if text_response else '<empty>'}")
+        router = LLMRouter()
+        prompt = SYSTEM_PROMPT + "\n\n" + build_content_prompt(payload)
+        text_response = await router.generate(prompt, task='site')
+        logger.info(f"Groq raw response (first 500 chars): {repr(text_response[:500]) if text_response else '<empty>'}")
 
         # Guard against empty or whitespace-only responses
         if not text_response or not text_response.strip():
-            logger.error("Claude returned an empty response; falling back to static content")
+            logger.error("Groq returned an empty response; falling back to static content")
             return _fallback_content(payload)
 
         # Strip potential markdown fences
@@ -493,14 +485,14 @@ async def generate_content_with_claude(payload: GenerateSiteIn) -> Dict[str, Any
         start = text_response.find("{")
         end = text_response.rfind("}")
         if start == -1 or end == -1 or end <= start:
-            logger.error(f"Claude response contains no JSON object. Full response: {repr(text_response)}")
+            logger.error(f"Groq response contains no JSON object. Full response: {repr(text_response)}")
             return _fallback_content(payload)
 
         text_response = text_response[start:end + 1]
         data = json.loads(text_response)
         return data
     except Exception as e:
-        logger.error(f"Claude generation failed: {e}. Raw response snippet: {repr(text_response[:300]) if 'text_response' in dir() else '<not captured>'}")
+        logger.error(f"Groq generation failed: {e}. Raw response snippet: {repr(text_response[:300]) if 'text_response' in dir() else '<not captured>'}")
         return _fallback_content(payload)
 
 
@@ -532,89 +524,68 @@ def _fallback_content(payload: GenerateSiteIn) -> Dict[str, Any]:
 
 
 async def generate_hero_image(payload: GenerateSiteIn, owner_id: str = "anon") -> Optional[str]:
-    """Use Gemini Nano Banana to generate a hero cover image. Returns URL (object storage) or data URL fallback."""
-    if not EMERGENT_LLM_KEY:
-        return None
+    """Use Hugging Face to generate a hero cover image. Returns URL (object storage) or None."""
+    from huggingface_hub import InferenceClient
+    prompt = (
+        f"Professional photograph of a {payload.business_type.lower()} craftsman at work. "
+        f"Soft natural light, warm and authentic atmosphere, cinematic 16:9 framing. "
+        f"Clean workshop or job site, visible tools, hands at work, craftsmanship atmosphere. "
+        f"Editorial style, warm natural colors, no text or logo in the image. "
+        f"High quality realistic photo, depth of field, design magazine."
+    )
     try:
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"img-{uuid.uuid4()}",
-            system_message="You are a professional commercial photographer.",
-            model_vendor="gemini",
-            model_name="gemini-3.1-flash-image-preview",
-            modalities=["image", "text"],
-        )
-
-        prompt = (
-            f"Photographie professionnelle d'un artisan {payload.business_type.lower()} au travail. "
-            f"Lumière naturelle douce, ambiance chaleureuse et authentique, cadrage cinématique horizontal 16:9. "
-            f"Atelier ou chantier propre, outils visibles, mains au travail, atmosphère de savoir-faire. "
-            f"Style éditorial, couleurs chaudes et naturelles, pas de texte ni logo dans l'image. "
-            f"Photo réaliste haute qualité, profondeur de champ, magazine de design."
-        )
-        msg = UserMessage(prompt)
-        text, images = await chat.send_message_multimodal_response(msg)
-        if images and len(images) > 0:
-            img = images[0]
-            try:
-                image_bytes = base64.b64decode(img['data'])
-                stored_url = await upload_image_bytes(image_bytes, img['mime_type'], "hero", owner_id)
-                if stored_url:
-                    return stored_url
-            except Exception as e:
-                logger.error(f"Hero image upload failed, fallback to base64: {e}")
-            # Fallback to inline base64 if upload fails
-            return f"data:{img['mime_type']};base64,{img['data']}"
+        hf = InferenceClient(token=os.getenv("HUGGINGFACE_API_KEY"))
+        image_bytes = hf.text_to_image(prompt, model="stabilityai/stable-diffusion-xl-base-1.0")
+        if image_bytes is not None:
+            import io
+            buf = io.BytesIO()
+            image_bytes.save(buf, format="PNG")
+            raw_bytes = buf.getvalue()
+            stored_url = await upload_image_bytes(raw_bytes, "image/png", "hero", owner_id)
+            if stored_url:
+                return stored_url
+            encoded = base64.b64encode(raw_bytes).decode("utf-8")
+            return f"data:image/png;base64,{encoded}"
         return None
     except Exception as e:
-        logger.error(f"Image generation failed: {e}")
+        logger.warning(f"HF image failed: {e}")
         return None
 
 
 async def generate_logo_image(business_name: str, business_type: str, style: str = "moderne", owner_id: str = "anon") -> Optional[str]:
-    """Use Gemini Nano Banana to generate a minimalist square logo."""
-    if not EMERGENT_LLM_KEY:
-        return None
+    """Use Hugging Face to generate a minimalist square logo."""
+    from huggingface_hub import InferenceClient
+    style_hints = {
+        "moderne": "minimalist, geometric, clean lines, typographic monogram",
+        "premium": "elegant, refined, dark colors and gold, high-end silkscreen",
+        "minimaliste": "ultra simple, monochrome, lots of white space, thin sans-serif",
+    }.get(style, "minimalist, geometric, clean lines")
+
+    first_letter = (business_name or "A").strip()[0].upper()
+    prompt = (
+        f"Professional square logo for a French {business_type.lower()} craftsman business. "
+        f"Name: {business_name}. Style: {style_hints}. "
+        f"Square 1:1 format, neutral solid background (light beige or off-white), centered composition. "
+        f"Subtly incorporate the letter '{first_letter}' or a symbol evoking the trade. "
+        f"Vector-style, clean lines, no photo, no complex gradients, perfect for printing. "
+        f"No text other than '{business_name}' optionally, sober typography."
+    )
     try:
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"logo-{uuid.uuid4()}",
-            system_message="You are a professional logo designer.",
-            model_vendor="gemini",
-            model_name="gemini-3.1-flash-image-preview",
-            modalities=["image", "text"],
-        )
-
-        style_hints = {
-            "moderne": "minimaliste, géométrique, lignes nettes, monogramme typographique",
-            "premium": "élégant, raffiné, couleurs sombres et or, sérigraphie haut de gamme",
-            "minimaliste": "ultra simple, monochrome, beaucoup d'espace blanc, sans-serif fin",
-        }.get(style, "minimaliste, géométrique, lignes nettes")
-
-        first_letter = (business_name or "A").strip()[0].upper()
-        prompt = (
-            f"Logo carré professionnel pour une entreprise française d'artisan {business_type.lower()}. "
-            f"Nom: {business_name}. Style: {style_hints}. "
-            f"Format carré 1:1, fond uni neutre (beige clair ou blanc cassé), composition centrée. "
-            f"Intégrer subtilement la lettre '{first_letter}' ou un symbole évoquant le métier. "
-            f"Vectoriel-style, lignes propres, pas de photo, pas de dégradés complexes, parfait pour impression. "
-            f"Aucun texte autre que '{business_name}' éventuellement, typographie sobre."
-        )
-        msg = UserMessage(prompt)
-        text, images = await chat.send_message_multimodal_response(msg)
-        if images and len(images) > 0:
-            img = images[0]
-            try:
-                image_bytes = base64.b64decode(img['data'])
-                stored_url = await upload_image_bytes(image_bytes, img['mime_type'], "logo", owner_id)
-                if stored_url:
-                    return stored_url
-            except Exception as e:
-                logger.error(f"Logo upload failed, fallback to base64: {e}")
-            return f"data:{img['mime_type']};base64,{img['data']}"
+        hf = InferenceClient(token=os.getenv("HUGGINGFACE_API_KEY"))
+        image_bytes = hf.text_to_image(prompt, model="stabilityai/stable-diffusion-xl-base-1.0")
+        if image_bytes is not None:
+            import io
+            buf = io.BytesIO()
+            image_bytes.save(buf, format="PNG")
+            raw_bytes = buf.getvalue()
+            stored_url = await upload_image_bytes(raw_bytes, "image/png", "logo", owner_id)
+            if stored_url:
+                return stored_url
+            encoded = base64.b64encode(raw_bytes).decode("utf-8")
+            return f"data:image/png;base64,{encoded}"
         return None
     except Exception as e:
-        logger.error(f"Logo generation failed: {e}")
+        logger.warning(f"HF image failed: {e}")
         return None
 
 

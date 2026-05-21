@@ -1,0 +1,21 @@
+# LLM provider configuration
+# Set enabled: true/false to activate or deactivate each provider.
+
+providers:
+  groq:
+    enabled: true
+    model: "llama3-8b-8192"
+    temperature: 0.7
+    max_tokens: 4096
+
+  huggingface:
+    enabled: true
+    image_model: "stabilityai/stable-diffusion-xl-base-1.0"
+
+  anthropic:
+    enabled: false
+    model: "claude-sonnet-4-5-20250929"
+
+  gemini:
+    enabled: false
+    model: "gemini-3.1-flash-image-preview"
