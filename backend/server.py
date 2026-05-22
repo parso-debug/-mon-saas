@@ -31,7 +31,7 @@ import dns.exception
 
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
 
-from backend.llm.router import LLMRouter
+from llm.router import LLMRouter
 
 from app_settings_defaults import DEFAULT_APP_SETTINGS
 
@@ -154,6 +154,12 @@ security = HTTPBearer(auto_error=False)
 
 logger = logging.getLogger("artisanweb")
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
+
+@app.get("/api")
+@app.get("/api/")
+async def health():
+    return {"status": "ok"}
 
 
 # ---------- Models ----------
